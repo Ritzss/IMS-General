@@ -102,6 +102,25 @@ const ProductSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+//Templates Schema
+const IMSTemplateSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+
+    fields: [
+      {
+        key: String,
+        label: String,
+        enabled: Boolean,
+        required: Boolean,
+      },
+    ],
+
+    isActive: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
 // Orders Schema (Existing - Read-only)
 const OrderSchema = new mongoose.Schema(
   {
@@ -269,6 +288,9 @@ export const Orders =
 export const CustomerUser =
   mongoose.models.CustomerUser ||
   mongoose.model("CustomerUser", CustomerUserSchema, "users");
+export const IMSTemplate =
+  mongoose.models.IMSTemplate ||
+  mongoose.model("IMSTemplate", IMSTemplateSchema, "ims_templates");
 
 // IMS-specific models (new collections)
 export const IMSAdminUser =

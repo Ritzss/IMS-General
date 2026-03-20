@@ -16,6 +16,7 @@ import {
   IMSStockMovement,
   IMSActivityLog,
   Counter,
+  IMSTemplate,
 } from "@/models/index";
 import {
   addStock,
@@ -127,6 +128,20 @@ export async function POST(request, { params }) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // ----- TEMPLATES -----
+
+    if (routePath === "templates/create") {
+      checkRole(user, ["admin"]);
+
+      const { name, fields } = await request.json();
+
+      const template = await IMSTemplate.create({
+        name,
+        fields,
+      });
+
+      return Response.json({ template });
+    }
     // ----- PRODUCTS -----
 
     if (routePath === "products/list") {
@@ -153,6 +168,7 @@ export async function POST(request, { params }) {
       }
 
       const products = await Product.find(query)
+        .populate("templateId")
         .select(
           "productId name brand category subcategory price mrp variants createdAt",
         )
@@ -186,6 +202,7 @@ export async function POST(request, { params }) {
       const color = formData.get("color")?.toLowerCase().trim();
       const capacity = Number(formData.get("capacity"));
       const weight = Number(formData.get("weight"));
+      const templateId = formData.get("templateId");
       let details = {};
       const detailsRaw = formData.get("details");
 
@@ -199,13 +216,34 @@ export async function POST(request, { params }) {
           );
         }
       }
-
-      if (!name || !color || !price) {
-        return Response.json(
-          { error: "Name, color and price are required" },
-          { status: 400 },
-        );
+      let template = null;
+      if (templateId) {
+        template = await IMSTemplate.findById(templateId);
       }
+
+      if (template) {
+        for (const field of template.fields) {
+          if (field.required) {
+            const value = formData.get(field.key) || details?.[field.key];
+
+            if (!value) {
+              return Response.json(
+                { error: `${field.label} is required` },
+                { status: 400 },
+              );
+            }
+          }
+        }
+      }
+
+      
+
+      // if (!name || !color || !price) {
+      //   return Response.json(
+      //     { error: "Name, color and price are required" },
+      //     { status: 400 },
+      //   );
+      // }
 
       const imageFiles = formData.getAll("images");
 
@@ -330,6 +368,7 @@ export async function POST(request, { params }) {
         category,
         subcategory,
         brand,
+        templateId,
         price,
         mrp: mrp || price,
         stock: 0,
@@ -366,6 +405,7 @@ export async function POST(request, { params }) {
       const brand = formData.get("brand");
       const price = Number(formData.get("price"));
       const mrp = Number(formData.get("mrp"));
+      const templateId = formData.get("templateId");
 
       let details = {};
       const detailsRaw = formData.get("details");
@@ -390,6 +430,7 @@ export async function POST(request, { params }) {
             category,
             subcategory,
             brand,
+            templateId,
             price,
             mrp,
             details,
@@ -1180,6 +1221,13 @@ export async function GET(request, { params }) {
 
     if (!user) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    //-------Templates---------
+
+    if (routePath === "templates/list") {
+      const templates = await IMSTemplate.find({ isActive: true }).lean();
+      return Response.json({ templates });
     }
 
     // ----- PRODUCTS -----

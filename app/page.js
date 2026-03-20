@@ -90,14 +90,14 @@ export default function VastraDrobeIMS() {
     images: [],
     capacity: 0,
     weight: 0,
-    details:  {
-        features: [],
-        material: "",
-        finish: "",
-        design: "",
-        sustainability: "",
-        care: [],
-      },
+    details: {
+      features: [],
+      material: "",
+      finish: "",
+      design: "",
+      sustainability: "",
+      care: [],
+    },
   });
   const [showProductDialog, setShowProductDialog] = useState(false);
   const [isEditingProduct, setIsEditingProduct] = useState(false);
@@ -137,6 +137,18 @@ export default function VastraDrobeIMS() {
   });
   const [showWarehouseDialog, setShowWarehouseDialog] = useState(false);
   const [isEditingWarehouse, setIsEditingWarehouse] = useState(false);
+
+  //templates
+  const [templates, setTemplates] = useState([]);
+  const [selectedTemplate, setSelectedTemplate] = useState(null);
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+
+  const [templateForm, setTemplateForm] = useState({
+    name: "",
+    fields: [
+      { key: "capacity", label: "Capacity", enabled: true, required: false },
+    ],
+  });
 
   // Categories state
   const [categories, setCategories] = useState([]);
@@ -245,6 +257,62 @@ export default function VastraDrobeIMS() {
     }
 
     return data;
+  };
+
+  //template useeffect
+  useEffect(() => {
+    const loadTemplates = async () => {
+      const data = await apiCall("/templates/list");
+      setTemplates(data.templates);
+    };
+
+    if (activeTab === "products") {
+      loadTemplates();
+    }
+  }, [activeTab]);
+
+  //template
+  const isFieldEnabled = (key) => {
+    if (!selectedTemplate) return true;
+    return selectedTemplate.fields?.find((f) => f.key === key)?.enabled;
+  };
+
+  const createTemplate = async (e) => {
+    e.preventDefault();
+
+    try {
+      const res = await fetch("/api/ims/templates/create", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(templateForm),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error);
+
+      toast.success("Template created");
+
+      setShowTemplateDialog(false);
+
+      // reload templates
+      const updated = await apiCall("/templates/list");
+      setTemplates(updated.templates);
+
+      setTemplateForm({
+        name: "",
+        fields: [],
+      });
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
+  const getValue = (product, key) => {
+    return product[key] ?? product.details?.[key] ?? "-";
   };
 
   // Auth functions
@@ -374,15 +442,13 @@ export default function VastraDrobeIMS() {
       formData.append("brand", productForm.brand);
       formData.append("price", productForm.price);
       formData.append("mrp", productForm.mrp);
+      formData.append("templateId", selectedTemplate?._id);
 
       // 🔥 VARIANT FIELDS
       formData.append("color", productForm.color); // single string
       formData.append("capacity", productForm.capacity);
       formData.append("weight", productForm.weight);
-      formData.append(
-        "details",
-        JSON.stringify(productForm.details || {}),
-      );
+      formData.append("details", JSON.stringify(productForm.details || {}));
 
       productForm.images.forEach((file) => {
         formData.append("images", file);
@@ -449,10 +515,8 @@ export default function VastraDrobeIMS() {
       formData.append("mrp", productForm.mrp);
       formData.append("capacity", productForm.capacity);
       formData.append("weight", productForm.weight);
-      formData.append(
-        "details",
-        JSON.stringify(productForm.details || {}),
-      );
+      formData.append("details", JSON.stringify(productForm.details || {}));
+      formData.append("templateId", selectedTemplate?._id);
 
       const res = await fetch("/api/ims/products/update", {
         method: "POST",
@@ -1094,6 +1158,165 @@ export default function VastraDrobeIMS() {
 
               {currentUser?.role === "admin" && (
                 <div className="flex gap-2">
+                  {/* 🔥 CREATE TEMPLATE BUTTON */}
+                  <Dialog
+                    open={showTemplateDialog}
+                    onOpenChange={setShowTemplateDialog}
+                  >
+                    <DialogTrigger asChild>
+                      <Button variant="outline">+ Template</Button>
+                    </DialogTrigger>
+
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Create Template</DialogTitle>
+                      </DialogHeader>
+
+                      <form onSubmit={createTemplate} className="space-y-4">
+                        {/* TEMPLATE NAME */}
+                        <div>
+                          <Label>Template Name</Label>
+                          <Input
+                            placeholder="e.g. Book, Bottle, Clothing"
+                            value={templateForm.name}
+                            onChange={(e) =>
+                              setTemplateForm({
+                                ...templateForm,
+                                name: e.target.value,
+                              })
+                            }
+                            required
+                          />
+                        </div>
+
+                        {/* FIELD BUILDER */}
+                        <div>
+                          <Label>Fields</Label>
+
+                          {templateForm.fields.map((field, index) => (
+                            <div
+                              key={index}
+                              className="border rounded-md p-3 mb-3 space-y-2"
+                            >
+                              {/* KEY + LABEL */}
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <Label>Field Key</Label>
+                                  <Input
+                                    placeholder="e.g. capacity"
+                                    value={field.key}
+                                    onChange={(e) => {
+                                      const updated = [...templateForm.fields];
+                                      updated[index].key = e.target.value;
+                                      setTemplateForm({
+                                        ...templateForm,
+                                        fields: updated,
+                                      });
+                                    }}
+                                  />
+                                </div>
+
+                                <div>
+                                  <Label>Field Label</Label>
+                                  <Input
+                                    placeholder="e.g. Capacity (ml)"
+                                    value={field.label}
+                                    onChange={(e) => {
+                                      const updated = [...templateForm.fields];
+                                      updated[index].label = e.target.value;
+                                      setTemplateForm({
+                                        ...templateForm,
+                                        fields: updated,
+                                      });
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* CHECKBOXES */}
+                              <div className="flex items-center gap-6 text-sm">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={field.enabled}
+                                    onChange={(e) => {
+                                      const updated = [...templateForm.fields];
+                                      updated[index].enabled = e.target.checked;
+                                      setTemplateForm({
+                                        ...templateForm,
+                                        fields: updated,
+                                      });
+                                    }}
+                                  />
+                                  <span>Show Field</span>
+                                </label>
+
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={field.required}
+                                    onChange={(e) => {
+                                      const updated = [...templateForm.fields];
+                                      updated[index].required =
+                                        e.target.checked;
+                                      setTemplateForm({
+                                        ...templateForm,
+                                        fields: updated,
+                                      });
+                                    }}
+                                  />
+                                  <span>Required</span>
+                                </label>
+
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    const updated = templateForm.fields.filter(
+                                      (_, i) => i !== index,
+                                    );
+                                    setTemplateForm({
+                                      ...templateForm,
+                                      fields: updated,
+                                    });
+                                  }}
+                                >
+                                  ✕ Remove
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+
+                          {/* ADD FIELD */}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                              setTemplateForm({
+                                ...templateForm,
+                                fields: [
+                                  ...templateForm.fields,
+                                  {
+                                    key: "",
+                                    label: "",
+                                    enabled: true,
+                                    required: false,
+                                  },
+                                ],
+                              })
+                            }
+                          >
+                            + Add Field
+                          </Button>
+                        </div>
+
+                        {/* SUBMIT */}
+                        <Button type="submit" className="w-full">
+                          Create Template
+                        </Button>
+                      </form>
+                    </DialogContent>
+                  </Dialog>
                   <Dialog
                     open={showProductDialog}
                     onOpenChange={setShowProductDialog}
@@ -1104,6 +1327,7 @@ export default function VastraDrobeIMS() {
                         Add Product
                       </Button>
                     </DialogTrigger>
+
                     <DialogContent>
                       <DialogHeader>
                         <DialogTitle>
@@ -1112,12 +1336,36 @@ export default function VastraDrobeIMS() {
                             : "Add New Product"}
                         </DialogTitle>
                       </DialogHeader>
+
+                      {/* TEMPLATE */}
+                      <div>
+                        <Label>Template</Label>
+                        <Select
+                          onValueChange={(val) => {
+                            const temp = templates.find((t) => t._id === val);
+                            setSelectedTemplate(temp);
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select Template" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {templates.map((t) => (
+                              <SelectItem key={t._id} value={t._id}>
+                                {t.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
                       <form
                         onSubmit={
                           isEditingProduct ? updateProduct : createProduct
                         }
                         className="space-y-2"
                       >
+                        {/* BASIC */}
                         <div>
                           <Label>Product Name</Label>
                           <Input
@@ -1131,6 +1379,7 @@ export default function VastraDrobeIMS() {
                             required
                           />
                         </div>
+
                         <div>
                           <Label>Description</Label>
                           <Input
@@ -1143,11 +1392,12 @@ export default function VastraDrobeIMS() {
                             }
                           />
                         </div>
+
+                        {/* CATEGORY */}
                         <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label>Category</Label>
                             <Input
-                              placeholder="e.g., Bottles, Drinkware, Kitchenware"
                               value={productForm.category}
                               onChange={(e) =>
                                 setProductForm({
@@ -1155,41 +1405,27 @@ export default function VastraDrobeIMS() {
                                   category: e.target.value.toLowerCase().trim(),
                                 })
                               }
-                              required
                             />
-                            <p className="text-xs text-muted-foreground mt-1">
-                              Enter new or existing category name
-                            </p>
                           </div>
+
                           <div>
-                            <Label>Sub Category</Label>
+                            <Label>Subcategory</Label>
                             <Input
-                              placeholder="e.g., Brass Bottles, Tumblers, Jugs"
-                              value={productForm?.subcategory ?? ""}
+                              value={productForm.subcategory || ""}
                               onChange={(e) =>
                                 setProductForm({
                                   ...productForm,
-                                  subcategory: e.target.value.toLowerCase().trim(),
-                                })
-                              }
-                              required
-                            />
-                            <p className="text-xs text-muted-foreground mt-1">
-                              Enter new or existing subcategory name
-                            </p>
-                          </div>
-                          <div>
-                            <Label>Color</Label>
-                            <Input
-                              value={productForm.color}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  color: e.target.value,
+                                  subcategory: e.target.value
+                                    .toLowerCase()
+                                    .trim(),
                                 })
                               }
                             />
                           </div>
+                        </div>
+
+                        {/* BASIC FIELDS */}
+                        <div className="grid grid-cols-2 gap-4">
                           <div>
                             <Label>Brand</Label>
                             <Input
@@ -1200,11 +1436,9 @@ export default function VastraDrobeIMS() {
                                   brand: e.target.value,
                                 })
                               }
-                              required
                             />
                           </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
+
                           <div>
                             <Label>Price (₹)</Label>
                             <Input
@@ -1216,170 +1450,39 @@ export default function VastraDrobeIMS() {
                                   price: parseFloat(e.target.value),
                                 })
                               }
-                              required
-                            />
-                          </div>
-                          <div>
-                            <Label>MRP (₹)</Label>
-                            <Input
-                              type="number"
-                              value={productForm.mrp}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  mrp: parseFloat(e.target.value),
-                                })
-                              }
-                              placeholder="Optional"
                             />
                           </div>
                         </div>
+
+                        {/* 🔥 FULLY DYNAMIC FIELDS */}
                         <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <Label>Capacity (ml)</Label>
-                            <Input
-                              type="number"
-                              value={productForm.capacity}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  capacity: parseInt(e.target.value),
-                                })
-                              }
-                              required
-                            />
-                          </div>
+                          {(selectedTemplate?.fields || []).map((field) => {
+                            if (!field.enabled) return null;
 
-                          <div>
-                            <Label>Weight (g)</Label>
-                            <Input
-                              type="number"
-                              value={productForm.weight}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  weight: parseInt(e.target.value),
-                                })
-                              }
-                              required
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <Label>Product Images</Label>
-                          <Input
-                            type="file"
-                            multiple
-                            accept="image/*"
-                            onChange={(e) =>
-                              setProductForm({
-                                ...productForm,
-                                images: e.target.files
-                                  ? Array.from(e.target.files)
-                                  : [],
-                              })
-                            }
-                          />
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Upload product images (max 5)
-                          </p>
-                        </div>
-                        <div>
-                          <h3 className="font-semibold">Product Details</h3>
+                            return (
+                              <div key={field.key}>
+                                <Label>{field.label}</Label>
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <Input
-                              placeholder="Material"
-                              value={productForm.details?.material || ""}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    material: e.target.value,
-                                  },
-                                })
-                              }
-                            />
-
-                            <Input
-                              placeholder="Finish"
-                              value={productForm.details?.finish || ""}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    finish: e.target.value,
-                                  },
-                                })
-                              }
-                            />
-
-                            <Input
-                              placeholder="Design"
-                              value={productForm.details?.design || ""}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    design: e.target.value,
-                                  },
-                                })
-                              }
-                            />
-
-                            <Input
-                              placeholder="Sustainability"
-                              value={productForm.details?.sustainability || ""}
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    sustainability: e.target.value,
-                                  },
-                                })
-                              }
-                            />
-
-                            <Input
-                              placeholder="Features (comma separated)"
-                              value={
-                                productForm.details?.features?.join(", ") || ""
-                              }
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    features: e.target.value
-                                      .split(",")
-                                      .map((f) => f.trim()),
-                                  },
-                                })
-                              }
-                            />
-
-                            <Input
-                              placeholder="Care Instructions (comma separated)"
-                              value={
-                                productForm.details?.care?.join(", ") || ""
-                              }
-                              onChange={(e) =>
-                                setProductForm({
-                                  ...productForm,
-                                  details: {
-                                    ...productForm.details,
-                                    care: e.target.value
-                                      .split(",")
-                                      .map((c) => c.trim()),
-                                  },
-                                })
-                              }
-                            />
-                          </div>
+                                <Input
+                                  value={
+                                    productForm[field.key] ||
+                                    productForm.details?.[field.key] ||
+                                    ""
+                                  }
+                                  onChange={(e) =>
+                                    setProductForm({
+                                      ...productForm,
+                                      [field.key]: e.target.value,
+                                      details: {
+                                        ...productForm.details,
+                                        [field.key]: e.target.value,
+                                      },
+                                    })
+                                  }
+                                />
+                              </div>
+                            );
+                          })}
                         </div>
                         <Button type="submit" className="w-full">
                           {isEditingProduct
@@ -1393,88 +1496,50 @@ export default function VastraDrobeIMS() {
               )}
             </div>
 
+            {/* TABLE */}
             <Card>
               <CardHeader>
                 <CardTitle>Products</CardTitle>
-                <CardDescription>Manage your product catalog</CardDescription>
               </CardHeader>
+
               <CardContent>
                 <Table>
+                  {/* HEADER */}
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Product Id</TableHead>
+                      <TableHead>ID</TableHead>
                       <TableHead>Name</TableHead>
                       <TableHead>Brand</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>SubCategory</TableHead>
-                      <TableHead>Base Price</TableHead>
-                      <TableHead>Variants</TableHead>
-                      <TableHead>Created</TableHead>
-                      {currentUser?.role === "admin" && (
-                        <TableHead>Actions</TableHead>
+
+                      {(selectedTemplate?.fields || []).map((f) =>
+                        f.enabled ? (
+                          <TableHead key={f.key}>{f.label}</TableHead>
+                        ) : null,
                       )}
+
+                      <TableHead>Price</TableHead>
                     </TableRow>
                   </TableHeader>
+
+                  {/* BODY */}
                   <TableBody>
-                    {products.map((product, ind) => {
-                      return (
-                        <React.Fragment key={`${product.id}-${ind}`}>
-                          <TableRow key={`${product.id}-${ind}`}>
-                            <TableCell>{product.productId}</TableCell>
-                            <TableCell className="font-medium">
-                              {product.name}
+                    {products.map((product) => (
+                      <TableRow key={product.productId}>
+                        <TableCell>{product.productId}</TableCell>
+                        <TableCell>{product.name}</TableCell>
+                        <TableCell>{product.brand}</TableCell>
+
+                        {(selectedTemplate?.fields || []).map((f) =>
+                          f.enabled ? (
+                            <TableCell key={f.key}>
+                              {getValue(product, f.key)}
                             </TableCell>
-                            <TableCell>{product.brand}</TableCell>
-                            <TableCell>{product.category}</TableCell>
-                            <TableCell>{product.subcategory}</TableCell>
-                            <TableCell>₹{product.price}</TableCell>
-                            <TableCell>
-                              {product.variants?.length || 0}
-                            </TableCell>
-                            <TableCell>
-                              {new Date(product.createdAt).toLocaleDateString()}
-                            </TableCell>
-                            {currentUser?.role === "admin" && (
-                              <TableCell>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => editProduct(product)}
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </Button>
-                              </TableCell>
-                            )}
-                          </TableRow>
-                          {product.variants?.length > 0 && (
-                            <TableRow>
-                              <TableCell colSpan={8}>
-                                <div className="flex flex-wrap gap-4">
-                                  {product.variants.map((variant, i) => (
-                                    <div
-                                      key={i}
-                                      className="border rounded p-2 bg-muted text-sm"
-                                    >
-                                      <div>
-                                        <strong>Color:</strong> {variant.color}
-                                      </div>
-                                      <div>
-                                        <strong>Capacity:</strong>{" "}
-                                        {variant.capacity} ml
-                                      </div>
-                                      <div>
-                                        <strong>Weight:</strong>{" "}
-                                        {variant.weight} g
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
+                          ) : null,
+                        )}
+
+                        <TableCell>₹{product.price}</TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
               </CardContent>
